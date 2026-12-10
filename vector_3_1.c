@@ -51,14 +51,14 @@ int main( int argc, char *argv[] ) {
     MPI_Finalize();
     return( -1 );
   }
-  
+
   // Todos los procesos deben comprobar que la dimension de vectorInicial "n"
   // es multiplo del numero de procesos.
   dimVectorInicial = atoi(argv[1]);
   if( ( dimVectorInicial % numProcs ) != 0 ) {
     if( miId == 0 ) {
       fprintf( stderr, "\n" );
-      fprintf( stderr, 
+      fprintf( stderr,
           "ERROR: La dimension %d no es multiplo del numero de procesos: %d\n",
           dimVectorInicial, numProcs );
       fprintf( stderr, "\n" );
@@ -77,12 +77,12 @@ int main( int argc, char *argv[] ) {
   // El proceso 0 imprime el contenido de "vectorInicial".
   if( miId == 0 ) {
     for( i = 0; i < dimVectorInicial; i++ ) {
-      printf( "Proc: %d.  vectorInicial[ %3d ] = %lf\n", 
+      printf( "Proc: %d.  vectorInicial[ %3d ] = %lf\n",
               miId, i, vectorInicial[ i ] );
     }
   }
 #endif
- 
+
   // El proceso 0 suma todos los elementos de vectorInicial
   if( miId == 0 ) {
     // Calculo en secuencial de la reduccion sin temporizacion
@@ -92,19 +92,22 @@ int main( int argc, char *argv[] ) {
     }
 
     // Inicio del calculo de la reduccion en secuencial y de su coste (tSec)
-    // t1 = ... ; // ... (A)
+    // (A)
+    t1 = MPI_Wtime();
     sumaInicial = 0;
     for( i = 0; i < dimVectorInicial; i++ ) {
       sumaInicial += evaluaFuncion( vectorInicial[ i ] );
     }
     // Finalizacion del calculo de la reduccion en secuencial y de su coste (tSec)
-    // t2 = ... ; // ... (B)
+    // (B)
+    t2 = MPI_Wtime();
     tSec = t2 - t1;
   }
 
   // Todos los procesos crean e inicializan "vectorLocal".
   // La siguiente linea no es correcta. Debes arreglarla.
-  // dimVectorLocal = ... ; // ... (C)
+  // (C)
+  dimVectorLocal = dimVectorInicial / numProcs;
   vectorLocal = ( double * ) malloc( dimVectorLocal * sizeof( double ) );
   for( i = 0; i < dimVectorLocal; i++ ) {
     vectorLocal[ i ] = -1.0;
@@ -112,14 +115,31 @@ int main( int argc, char *argv[] ) {
 
   MPI_Barrier( MPI_COMM_WORLD );
   // Distribucion por bloques de "vectorInicial" y calculo de su coste (tDis).
-  // Al final de esta fase, cada proceso debe tener sus correspondientes datos 
+  // Al final de esta fase, cada proceso debe tener sus correspondientes datos
   // propios en "vectorLocal", y el proceso 0 debe saber cuanto ha costado (tDis).
-  // ... (D)
+  // (D)
+  if( miId == 0 ) {
+    t1 = MPI_Wtime();
+
+    for( i = 0; i < dimVectorLocal; i++ ) {
+      vectorLocal[ i ] = vectorInicial[ i ];
+    }
+
+    for( prc = 1; prc < numProcs; prc++ ) {
+      MPI_Send( &vectorInicial[ prc * dimVectorLocal ], dimVectorLocal, MPI_DOUBLE, prc, 33, MPI_COMM_WORLD );
+    }
+
+    t2 = MPI_Wtime();
+    tDis = t2 - t1;
+
+  } else {
+    MPI_Recv( vectorLocal, dimVectorLocal, MPI_DOUBLE, 0, 33, MPI_COMM_WORLD, &st );
+  }
 
 #ifdef IMPRIME
   // Todos los procesos imprimen su vector local.
   for( i = 0; i < dimVectorLocal; i++ ) {
-    printf( "Proc: %d.  vectorLocal[ %3d ] = %lf\n", 
+    printf( "Proc: %d.  vectorLocal[ %3d ] = %lf\n",
             miId, i, vectorLocal[ i ] );
   }
 #endif
@@ -127,7 +147,7 @@ int main( int argc, char *argv[] ) {
   MPI_Barrier( MPI_COMM_WORLD );
   // Inicio del calculo de la reduccion en paralelo y de su coste (tPar).
   // ... (E)
- 
+
   // Cada proceso suma la aplicacion de la funcion sobre los elementos de vectorLocal
   // ... (F)
 
@@ -140,9 +160,9 @@ int main( int argc, char *argv[] ) {
   // El proceso 0 imprime la sumas, los costes y los incrementos
   if ( miId == 0) {
     // Imprimir Sumas(sumaInicial, sumaFinal, diferencia)
-    printf( "Proc: %d , sumaInicial = %lf , sumaFinal = %lf , diff = %lf\n", 
+    printf( "Proc: %d , sumaInicial = %lf , sumaFinal = %lf , diff = %lf\n",
                 miId, sumaInicial, sumaFinal, sumaInicial - sumaFinal);
-    printf( "Proc: %d , tSec = %lf , tPar = %lf , tDis = %lf\n", 
+    printf( "Proc: %d , tSec = %lf , tPar = %lf , tDis = %lf\n",
                 miId, tSec, tPar, tDis);
     // Imprimir Incrementos(tSec vs tPar , tSec vs (tDis+tPar) )
     // printf ( "Proc: %d , incSec_Par = %lf , incSec_DisPar = %lf\n",
@@ -159,7 +179,7 @@ int main( int argc, char *argv[] ) {
 
   // Finalizacion de MPI.
   MPI_Finalize();
-  
+
   // Fin de programa.
   printf( "Proc: %d Final de programa\n", miId );
   return 0;
