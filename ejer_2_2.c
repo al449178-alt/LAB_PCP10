@@ -1,4 +1,3 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <mpi.h>
@@ -20,7 +19,11 @@ int main( int argc, char * argv[] ) {
   printf( "Proc %d Dato vale: %d \n", miId, dato );
 
   // ... Incluir codigo asociado a los ejercicios 1 y 2
-  ultimoPar = ( ( numProcs - 1 ) / 2 ) * 2;
+  ultimoPar = numProcs - 1;
+
+  if ( ultimoPar % 2 != 0 ) {
+      ultimoPar--;
+    }
 
   if ( miId == 0 ) {
       suma = dato;
